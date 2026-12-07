@@ -1,4 +1,4 @@
-# Personal Financial Intelligence & Investigation Platform
+# AFIP — Agentic Financial Intelligence Platform
 
 Understand where your money goes, verify financial activity, discover relevant savings opportunities, and explore future financial decisions — all in one consumer-facing application.
 
