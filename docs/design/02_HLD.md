@@ -10,7 +10,7 @@
 
 **December 2026**
 
-**Document Status:** Draft
+**Document Status:** Reviewed architecture baseline; implementation and release validation pending
 
 ---
 
@@ -151,6 +151,8 @@ The following decisions shall be finalized during system design:
 These decisions shall be documented alongside their rationale, alternatives, and associated trade-offs.
 
 
+The statuses in Section 14 govern architectural decisions. Provisional choices and deferred implementation details remain subject to validation; their inclusion does not indicate completed implementation.
+
 ## 3. High-Level System Architecture
 
 ### 3.1 Architecture Overview
@@ -186,11 +188,14 @@ flowchart TD
     USER --> UI
     UI --> API
     UI <--> CLERK
+    UI <-->|Plaid Link| PLAID
+    API -->|Verify session| CLERK
+    PLAID -->|Webhook| API
 
     API --> CONNECTOR
     API --> ENGINES
-    API --> AI
-    API --> REDIS
+    API -->|Persist jobs and events| DB
+    DB -->|Outbox dispatch| REDIS
 
     CONNECTOR <--> PLAID
     CONNECTOR --> ENGINES
@@ -366,8 +371,9 @@ Redis shall support temporary caching and task-broker functionality. Redis shall
 | Frontend | Plaid Link | Provider-supported authorization flow | Financial account consent and linking |
 | Plaid Connector | Plaid API | HTTPS | Token exchange and authorized financial data retrieval |
 | Plaid | Webhook Endpoint | Signed HTTPS callbacks | Financial connection and transaction update events |
-| FastAPI | Redis | Task broker | Background task submission |
-| Celery Scheduler | Redis | Task broker | Scheduled background operations |
+| FastAPI | PostgreSQL | Database transaction | Durable job and outbox event acceptance |
+| Celery Scheduler | Redis | Task broker | Periodic dispatch and maintenance triggers |
+| Outbox Dispatcher | Redis | Task broker | Publish committed eligible jobs |
 | Redis | Celery Workers | Task delivery | Asynchronous job execution |
 | Backend and Workers | Domain Services | Internal Python interfaces | Reusable financial processing |
 | Repository Layer | PostgreSQL | SQLAlchemy and PostgreSQL protocol | Persistent data management |
@@ -730,6 +736,16 @@ Restrictions:
 - Shall not independently enforce financial resource ownership.
 - Shall not directly invoke internal MCP tools.
 
+#### 5.2.1 Public Landing Page, Onboarding and Navigation
+
+The responsive public landing page shall include a hero, product features, screenshots, captioned demonstration video, security information, FAQ, footer, and sign-up, sign-in and Try Demo entry points. Product media shall use approved synthetic or Sandbox data only.
+
+After sign-in, onboarding shall offer Plaid Link, independent CSV/OFX import, or exploration of isolated synthetic data. Users may skip setup, reach the authenticated workspace with meaningful empty states, and later connect or import from account settings. Synthetic exploration shall remain isolated from private records, including for authenticated users.
+
+Dedicated navigation shall expose all nine product modules, the AI Financial Assistant, account and connection management, and profile, security and privacy settings.
+
+Desktop and mobile layouts shall support keyboard navigation, visible focus, accessible names and status announcements, usable text alternatives for essential charts and media, and clear distinctions between verified, estimated, projected and uncertain results. Browser and assistive-technology checks shall validate these requirements (FR-099–102, NFR-057–062, NFR-083, AC-084–087).
+
 ### 5.3 Backend API Gateway and Application Layer
 
 **Technology:** FastAPI, Pydantic.
@@ -778,7 +794,7 @@ The final identity provider and session implementation shall be defined in Secti
 
 Responsibilities:
 
-- Maintain user-owned financial account records.
+- Maintain user-owned financial account records, including authorized create, view, update and removal operations.
 - Associate accounts with financial institutions.
 - Distinguish manually managed, synchronized, and synthetic accounts.
 - Maintain account connection and authorization states.
@@ -831,8 +847,8 @@ Statement connectors shall operate independently of Plaid.
 
 Responsibilities:
 
-- Accept manually entered and synthetic financial offers.
-- Preserve documented eligibility conditions.
+- Accept manually entered and synthetic financial offers into a structured catalog; distinguish personalized offers from public promotions and support authorized offer management.
+- Preserve documented eligibility conditions and provenance.
 - Validate promotional terms and source references.
 - Normalize offer records into structured contracts.
 - Support future authorized email, issuer, and merchant integrations.
@@ -859,6 +875,8 @@ Uncertain transaction matches shall not be silently merged.
 
 Database transactions shall preserve consistency between committed financial updates and associated synchronization state.
 
+Supported manual records shall include structured refund confirmations with expected amount, currency, applicable dates, source references, evidence status and associated purchase references where known. User-entered expectations shall not be treated as independently verified bank activity. Ambiguous or invalid records shall remain reviewable through authorized workflows (FR-018–019).
+
 ### 5.8 Financial Domain Engines
 
 #### 5.8.1 Reconciliation Engine
@@ -884,7 +902,7 @@ Responsibilities:
 - Flag missing or incomplete refunds.
 - Identify potentially missing expected financial credits.
 - Generate evidence-backed anomaly records.
-- Distinguish potential anomalies from confirmed findings.
+- Distinguish potential anomalies from confirmed findings; preserve detection reason, evidence and review status, and allow authorized users to review, dismiss or investigate findings.
 
 #### 5.8.3 Financial Simulation Engine
 
@@ -895,7 +913,7 @@ Responsibilities:
 - Model one-time and recurring financial events.
 - Calculate projected balances and cash flows.
 - Compare alternative financial scenarios.
-- Preserve simulation assumptions and results.
+- Preserve simulation assumptions and results; support authorized creation, modification, saving and deletion of scenarios.
 
 Simulated financial records shall remain separate from actual financial activity.
 
@@ -940,7 +958,7 @@ Imported and synchronized transactions shall use the same reward calculation rul
 Responsibilities:
 
 - Aggregate authorized financial records.
-- Calculate income, expenses, liabilities, and financial summaries.
+- Calculate income, expenses, liabilities, and net financial position where sufficient data is available; show historical cash-flow and spending trends.
 - Present reconciled financial activity.
 - Support transaction search, filtering, and categorization.
 - Retrieve account balances and freshness information.
@@ -960,12 +978,12 @@ Responsibilities:
 - Select authorized financial tools.
 - Coordinate specialized investigation agents.
 - Evaluate alternative explanations.
-- Maintain investigation execution state.
+- Maintain investigation execution state and history; allow owners to reopen supported cases when new evidence becomes available.
 - Generate structured financial explanations.
 - Communicate missing information and uncertainty.
 - Enforce execution limits and failure handling.
 
-The AI orchestration component shall not directly access the database or banking credentials.
+The AI model and model-controlled tools shall not directly query the database or access banking credentials. Trusted application infrastructure may persist investigation state through scoped repositories and checkpoint storage.
 
 Authoritative financial results shall originate from deterministic domain services.
 
@@ -1152,7 +1170,7 @@ The following architectural rules shall apply:
 11. Sensitive provider credentials shall remain restricted to authorized connector operations.
 12. Committed financial changes shall trigger applicable downstream processing.
 
-A PostgreSQL-backed transactional outbox or equivalent recoverable event-dispatch mechanism shall be evaluated to ensure downstream processing is not lost between database commits and background task submission.
+A PostgreSQL-backed transactional outbox shall provide recoverable event dispatch in accordance with Section 10 and ADR-016.
 
 The detailed component interfaces, database schemas, task contracts, and processing boundaries shall be defined during Low-Level Design and API Design.
 
@@ -1541,7 +1559,7 @@ MCP tool handlers shall:
 
 The language model shall not be permitted to select or override the trusted user identity.
 
-AI agents and MCP tools shall not receive:
+Language models, model-controlled tool arguments and tool responses shall not receive:
 
 - Banking access tokens.
 - Authentication session tokens.
@@ -1697,7 +1715,8 @@ flowchart TD
     API --> CONNECTOR
     CONNECTOR <-->|Authorized API requests| PLAID
     UI <-->|Plaid Link| PLAID
-    API -->|Background sync request| WORKER
+    API -->|Durable job and outbox| DB
+    DB -->|Dispatch through broker| WORKER
     WORKER --> CONNECTOR
     CONNECTOR --> NORMALIZE
     NORMALIZE --> DB
@@ -1803,7 +1822,7 @@ The account-linking process shall include:
 
 Link completion shall be bound to the authenticated user's authorized linking operation.
 
-Retried completion requests shall not create duplicate financial connection records.
+Retried completion requests shall not create duplicate financial connection records. The external token exchange and local database commit are not atomic; persist the linking operation and its outcome, reuse a recorded successful result, and handle uncertain exchange outcomes with controlled recovery or a new authorized Link flow rather than blindly replaying the exchange.
 
 Potential duplicate connections to the same institution or financial account shall be detected and presented for appropriate resolution.
 
@@ -1856,7 +1875,7 @@ The worker shall:
 9. Schedule applicable downstream processing.
 10. Update connection and synchronization status.
 
-The initial transaction history window shall be configurable.
+The initial transaction history window shall be configurable and established at the appropriate provider initialization stage. Changing an established connection's history window shall follow supported provider behavior.
 
 A provisional initial history target of 90 days shall be evaluated against product requirements, provider capabilities, and data availability.
 
@@ -1886,8 +1905,7 @@ Illustrative synchronization process:
     Continue pagination while additional pages exist.
     Validate the complete update.
     Apply normalized financial changes.
-    Commit financial changes and the new cursor.
-    Record recoverable downstream processing events.
+    Commit financial changes, the new cursor and recoverable downstream processing events in a single database transaction.
 
 The synchronization cursor shall not advance before the corresponding financial changes have been successfully committed.
 
@@ -2151,7 +2169,8 @@ flowchart TD
 
     USER --> UPLOAD
     UPLOAD --> API
-    API --> WORKER
+    API -->|Durable upload and job| DB
+    DB -->|Dispatch through broker| WORKER
     WORKER --> PARSE
     PARSE --> VALIDATE
     VALIDATE --> MATCH
@@ -2958,7 +2977,7 @@ Example:
     Credit limit: $5,000
     Individual utilization: 30%
 
-The engine shall require a valid positive credit limit and a suitable balance definition.
+The engine shall require a valid positive credit limit and a suitable balance definition; invalid or missing inputs shall produce an unavailable result rather than zero.
 
 Credit balances, over-limit balances, and unsupported account types shall be handled according to documented calculation rules.
 
@@ -2990,7 +3009,7 @@ Example:
 
 The engine shall use the same eligible cards in both the numerator and denominator.
 
-Missing or incompatible financial information shall be excluded with explicit coverage disclosure.
+Missing or incompatible financial information shall be excluded with explicit coverage disclosure. Eligible cards shall use comparable currency and balance definitions. If no eligible cards exist, combined utilization shall be unavailable.
 
 Combined utilization shall not be calculated by simply averaging individual utilization percentages.
 
@@ -3023,7 +3042,7 @@ The engine shall provide evidence-based suggestions concerning:
 - General effects of account age and credit mix.
 - Avoidance of unnecessary spending for promotional rewards.
 
-Suggestions shall distinguish observed account information from general financial education.
+Suggestions shall distinguish observed account information from general financial education, connect supported observations to the guidance, and cite reliable educational sources (for example, the CFPB credit score factors resource cited in PRD FR-119). Missing evidence shall be disclosed.
 
 Illustrative suggestion:
 
@@ -3076,7 +3095,7 @@ Illustrative calculation:
         / Applicable Credit Limit
         * 100
 
-The simulator shall account for valid credit balance handling and documented assumptions.
+The simulator shall account for valid credit balance handling and documented assumptions. It shall show baseline and projected individual and combined utilization, with consistent eligible-card coverage and disclosed assumptions.
 
 Actual financial records shall remain unchanged.
 
@@ -3084,7 +3103,7 @@ The application shall not convert utilization projections into invented credit s
 
 #### 8.9.9 Credit Score History
 
-The MVP shall support manually entered credit score records.
+The MVP shall support adding, correcting and deleting manually entered dated credit score records, visibly labeled as user-entered. Historical credit health trends shall use dated comparable observations.
 
 Illustrative fields include:
 
@@ -3438,7 +3457,8 @@ flowchart TD
 
     USER --> API
     API --> CASE
-    CASE --> SUP
+    CASE -->|Durable job dispatch| JOB["Celery Worker"]
+    JOB --> SUP
     SUP --> AGENT
     SUP <--> GEMINI
     AGENT <--> GEMINI
@@ -3449,9 +3469,11 @@ flowchart TD
     AGENT --> VERIFY
     VERIFY <--> DOMAIN
     VERIFY --> REPORT
-    REPORT --> API
+    REPORT --> CASE
     CASE <--> DB
-    SUP <--> DB
+    API -->|Read persisted status and report| CASE
+    SUP <-->|Scoped workflow state| CHECKPOINT["Trusted Checkpoint Adapter"]
+    CHECKPOINT <--> DB
 ```
 
 The investigation service shall own case initialization and lifecycle management.
@@ -4036,7 +4058,7 @@ Illustrative situations include:
 
 The workflow shall support pausing or terminating an investigation when additional information is required.
 
-Users shall be able to provide supporting information through authorized application workflows.
+Users shall be able to provide supporting information through authorized application workflows and reopen supported completed or inconclusive cases when new evidence becomes available. Prior findings shall remain traceable; renewed findings shall use revalidated evidence.
 
 Human confirmation shall remain necessary for consequential changes to financial records and reconciliation decisions.
 
@@ -4376,7 +4398,8 @@ flowchart TD
     CACHE[("Redis Cache")]
 
     API -->|Persist task and event| DB
-    SCHED -->|Schedule eligible work| DB
+    SCHED -->|Periodic trigger| BROKER
+    BROKER -->|Maintenance task| OUTBOX
     DB --> OUTBOX
     OUTBOX --> BROKER
     BROKER --> WORKER
@@ -4535,8 +4558,8 @@ The task submission workflow shall include:
 4. Create a persistent background job record.
 5. Record the corresponding dispatch event.
 6. Commit the database transaction.
-7. Publish the eligible task through the Redis broker.
-8. Return the job identifier and execution status.
+7. Return the job identifier and execution status after the durable commit, including when the broker is temporarily unavailable.
+8. Publish the eligible task through the outbox dispatcher; immediate dispatch is optional and failures remain recoverable.
 
 Illustrative API response:
 
@@ -5029,7 +5052,7 @@ Invalidation events may include:
 - Financial account deletion.
 - User account deletion.
 
-The proposed consistency strategy shall use persisted financial data versions and recoverable invalidation events.
+The proposed consistency strategy shall use persisted financial data versions and recoverable invalidation events. Derived-result versions shall identify the source generation actually processed; an older derived result shall not be relabeled as current merely because a source generation advanced.
 
 Financial mutations shall update the corresponding data version within the authoritative database transaction.
 
@@ -5138,7 +5161,7 @@ Workers shall retrieve protected information only when required for the authoriz
 
 Workers shall not trust user identity supplied by unverified task arguments.
 
-Financial consent and deletion states shall be checked before relevant external operations and financial result commits.
+Financial consent and deletion states shall be checked before relevant external operations and financial result commits. Revocation or deletion shall atomically advance the relevant authorization or resource generation and invalidate queued and in-flight work. Workers shall condition final commits on the current generation and eligible state within the same database transaction, discarding late results. Already-issued external requests may not be recallable; no further ordinary requests or stale commits may be authorized after local revocation. Restricted provider-revocation work is the explicit exception.
 
 ### 10.32 Task Monitoring and User Experience
 
@@ -5471,7 +5494,7 @@ flowchart TD
     CONNECTOR --> API
 ```
 
-Only authorized connector operations shall decrypt banking access tokens.
+Only authorized connector operations shall decrypt banking access tokens. The language model and model-controlled tools shall never receive credentials. In the modular monolith, code-level separation is not equivalent to process isolation; production release shall validate scoped service/database roles and key access, with stronger connector process isolation if required.
 
 Plaintext access tokens shall exist only for the duration required to complete authorized provider operations.
 
@@ -5991,7 +6014,7 @@ The deletion architecture shall address:
 
 Deletion shall remain recoverable and traceable until the required cleanup operations have completed.
 
-Restored database backups shall not silently reactivate deleted accounts or revoked financial connections.
+Restored database backups shall not silently reactivate deleted accounts or revoked financial connections. A protected deletion and revocation ledger, recoverable independently of the restored database snapshot, shall be reapplied before reopening affected resources or resuming synchronization. If the ledger cannot be reconciled, affected access shall remain disabled. Retention and privacy controls for this minimal ledger shall be defined in detailed security design.
 
 External AI provider retention shall be considered separately from application-controlled storage.
 
@@ -6479,7 +6502,7 @@ The initial hosted deployment shall prioritize a limited number of worker instan
 
 Independent AI, ingestion, and financial processing workers shall be introduced when workload measurements justify separation.
 
-Continuously running Render background workers require paid compute.
+The proposed Render background worker configuration assumes paid compute. Current provider pricing and plan restrictions shall be revalidated before deployment.
 
 The local development environment shall remain the primary no-cost environment for validating the complete background processing architecture.
 
@@ -6641,7 +6664,7 @@ Illustrative configuration variables include:
     FRONTEND_ORIGIN
     CLERK_SECRET_KEY
     CLERK_ISSUER
-    CLERK_PUBLISHABLE_KEY
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
     PLAID_CLIENT_ID
     PLAID_SECRET
     PLAID_ENV
@@ -7060,6 +7083,8 @@ The initial performance objectives shall align with AFIP PRD v1.2.
 | Dashboard loading | Below 3 seconds under the defined benchmark conditions |
 | Financial statement processing | 10,000 transactions within 30 seconds |
 | Concurrent active users | At least 25 |
+| Core financial engine test coverage | At least 90% |
+| Overall backend test coverage | At least 80% |
 | Financial calculation correctness | Exact expected results for supported deterministic calculations |
 | Cross-user financial access | Zero successful unauthorized accesses in defined security tests |
 | Duplicate financial effects | Zero unintended duplicates in validated retry and recovery scenarios |
@@ -8687,6 +8712,24 @@ The High-Level Design document shall provide the architectural foundation for:
 6. Engineering, Testing, and Deployment Plan.
 
 These documents shall elaborate the implementation details established at a high level within this architecture.
+
+### 14.32.1 PRD-to-HLD Traceability and Delivery Scope
+
+The following grouped map links the PRD v1.2 functional and non-functional requirement families to their primary HLD coverage. Detailed requirement-by-requirement acceptance mapping shall be maintained in subsequent design and testing documents.
+
+| PRD Requirement Family | HLD Sections |
+| --- | --- |
+| FR-001–010, FR-099–102: identity, accounts and onboarding | 5, 6, 7, 11 |
+| FR-011–019, FR-059–060, FR-103–112: ingestion and connectivity | 5, 7, 10, 11 |
+| FR-020–042: dashboard, reconciliation and anomalies | 5, 8, 10 |
+| FR-043–058: investigations and MCP | 5, 8, 9, 11 |
+| FR-061–067: scenario simulation | 5, 8 |
+| FR-068–085, FR-120–121: promotions and offers | 5, 7, 8 |
+| FR-086–098: notifications, audit, consistency and demo | 5, 6, 10, 11, 12 |
+| FR-113–119: credit health | 7, 8, 9, 10 |
+| NFR-001–092: performance, security, privacy, integrity, usability, reliability and engineering quality | 2–13 |
+
+Both P0 and P1 capabilities in PRD Section 6.7 are required for the full MVP; P0 defines implementation order, not a reduction in release scope. A synthetic portfolio demo with precomputed results is a separate deployment profile and shall not be treated as proof of completed full MVP functionality. Plaid Sandbox end-to-end validation, deterministic CI tests, accessibility checks, and PRD acceptance criteria remain required.
 
 ### 14.33 Conclusion
 
