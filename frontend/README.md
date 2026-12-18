@@ -29,6 +29,30 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
+## AFIP backend integration
+
+The frontend expects the FastAPI backend at `http://127.0.0.1:9000`. From the
+`frontend` directory, copy the example environment file and start Next.js:
+
+```powershell
+Copy-Item .env.example .env.local
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) for the unchanged starter
+homepage or [http://localhost:3000/status](http://localhost:3000/status) for
+server-rendered backend and dependency health checks. Set
+`AFIP_API_BASE_URL` in `.env.local` if the backend uses another base URL.
+Local environment files are excluded from Git.
+
+Run frontend validation from `frontend`:
+
+```powershell
+npm run lint
+npx tsc --noEmit
+npm run build
+```
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
