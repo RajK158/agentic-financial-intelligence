@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, CalendarClock, Check, ChevronDown, CircleHelp, Clock3, FileSearch, Fingerprint, GitBranch, Layers3, LockKeyhole, Menu, Network, Pause, Play, ScanLine, ShieldCheck, Sparkles, WalletCards, X } from 'lucide-react'
 
 const stages = [
@@ -161,7 +162,7 @@ function Boundaries() {
     { icon: ShieldCheck, title: 'Verification stays separate', text: 'A model can explore context; deterministic rules independently verify financial arithmetic.' },
     { icon: FileSearch, title: 'A prototype, not a promise', text: 'AFIP is under development. No production integrations, security certification, or live financial capability is claimed.' },
   ]
-  return <section className="v3-boundaries" id="boundaries"><div className="v3-wrap v3-boundary-inner"><div><SectionLabel n="06" light>BUILT WITH BOUNDARIES</SectionLabel><h2>Financial intelligence<br />needs clear limits.</h2><p>AFIP is under development. These are design principles—not a claim of production readiness.</p></div><div className="v3-boundary-list">{items.map(({ icon: Icon, title, text }, i) => <article key={title}><Icon size={18} /><div><h3>{title}</h3><p>{text}</p></div><span>{String(i + 1).padStart(2, '0')}</span></article>)}</div></div></section>
+  return <section className="v3-boundaries" id="security"><div className="v3-wrap v3-boundary-inner"><div><SectionLabel n="06" light>BUILT WITH SECURITY</SectionLabel><h2>Financial intelligence<br />needs clear limits.</h2><p>AFIP is under development. These are design principles—not a claim of production readiness.</p></div><div className="v3-boundary-list">{items.map(({ icon: Icon, title, text }, i) => <article key={title}><Icon size={18} /><div><h3>{title}</h3><p>{text}</p></div><span>{String(i + 1).padStart(2, '0')}</span></article>)}</div></div></section>
 }
 
 function FAQ() {
@@ -177,8 +178,17 @@ function FAQ() {
 
 export default function AfipV3() {
   const [mobileOpen, setMobileOpen] = useState(false)
-  return <main className="v3-site" id="top"><header className="v3-header"><div className="v3-header-inner"><Mark /><nav className={`v3-nav${mobileOpen ? ' open' : ''}`} aria-label="Main navigation"><a href="#product" onClick={() => setMobileOpen(false)}>Product</a><a href="#engine" onClick={() => setMobileOpen(false)}>Intelligence engine</a><a href="#tools" onClick={() => setMobileOpen(false)}>Explore tools</a><a href="#boundaries" onClick={() => setMobileOpen(false)}>Boundaries</a><a className="v3-mobile-link" href="#investigation" onClick={() => setMobileOpen(false)}>Run the simulation <ArrowRight size={14} /></a></nav><div className="v3-header-actions"><a href="#product">Explore preview <ArrowRight size={14} /></a><button type="button" className="v3-menu-button" aria-expanded={mobileOpen} aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X size={19} /> : <Menu size={19} />}</button></div></div></header>
-    <section className="v3-hero v3-wrap"><div className="v3-hero-copy"><SectionLabel n="01">YOUR FINANCIALS, IN CONTEXT</SectionLabel><h1>Money has a lot<br />to <em>tell you.</em></h1><p>AFIP connects the dots across your finances—reconciling what happened, surfacing what matters, and showing its work along the way.</p><div className="v3-hero-actions"><a className="v3-button primary" href="#investigation">Run a synthetic investigation <ArrowRight size={15} /></a><a className="v3-text-link" href="#product">Explore the product <ArrowDownRight size={15} /></a></div><div className="v3-hero-proof"><span><Check size={13} /></span> Designed for clarity. Built for scrutiny.</div></div><HeroOrbit /></section>
+  useEffect(() => {
+    if (!mobileOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [mobileOpen])
+
+  return <main className="v3-site" id="top"><header className="v3-header"><div className="v3-header-inner"><Mark /><nav className={`v3-nav${mobileOpen ? ' open' : ''}`} id="primary-navigation" aria-label="Main navigation"><a href="#product" onClick={() => setMobileOpen(false)}>Platform</a><a href="#engine" onClick={() => setMobileOpen(false)}>Intelligence Engine</a><a href="#tools" onClick={() => setMobileOpen(false)}>Explore Tools</a><a href="#security" onClick={() => setMobileOpen(false)}>Security</a><Link className="v3-mobile-signin" href="/sign-in" onClick={() => setMobileOpen(false)}>Sign in</Link><Link className="v3-mobile-start" href="/sign-up" onClick={() => setMobileOpen(false)}>Get started <ArrowRight size={14} /></Link></nav><div className="v3-header-actions"><Link className="v3-sign-in" href="/sign-in">Sign in</Link><Link className="v3-get-started" href="/sign-up">Get started <ArrowRight size={14} /></Link><button type="button" className="v3-menu-button" aria-expanded={mobileOpen} aria-controls="primary-navigation" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X size={19} /> : <Menu size={19} />}</button></div></div></header>
+    <section className="v3-hero v3-wrap"><div className="v3-hero-copy"><SectionLabel n="01">YOUR FINANCIALS, IN CONTEXT</SectionLabel><h1>Money has a lot<br />to <em>tell you.</em></h1><p>AFIP connects the dots across your finances—reconciling what happened, surfacing what matters, and showing its work along the way.</p><div className="v3-hero-actions"><a className="v3-button primary" href="#investigation">Try demo <ArrowRight size={15} /></a><a className="v3-text-link" href="#product">Explore the product <ArrowDownRight size={15} /></a></div><div className="v3-hero-proof"><span><Check size={13} /></span> Simulated financial data · no live bank connections</div></div><HeroOrbit /></section>
     <div className="v3-ribbon" aria-label="Platform principles"><div className="v3-wrap"><span>CONNECT THE RECORDS</span><i /><span>RECONCILE THE ACTIVITY</span><i /><span>INVESTIGATE THE EXCEPTIONS</span><i /><span>SHOW THE EVIDENCE</span></div></div>
     <section className="v3-intro v3-wrap"><div><SectionLabel n="A">THE PREMISE</SectionLabel><h2>Clarity is not<br />another chart.</h2></div><p>It is the confidence that your financial picture has been assembled carefully—and that every conclusion can be traced back to evidence.</p><div className="v3-intro-rule" /></section>
     <Investigation />
@@ -188,6 +198,6 @@ export default function AfipV3() {
     <Boundaries />
     <FAQ />
     <section className="v3-final"><div className="v3-wrap"><span className="v3-final-mark"><span className="v3-mark"><i /><i /><i /></span></span><SectionLabel n="AFIP" light>A CLEARER FINANCIAL PICTURE</SectionLabel><h2>Follow the numbers<br />to what matters.</h2><p>Explore the AFIP concept—one evidence-backed finding at a time.</p><a className="v3-button light-button" href="#investigation">Explore the synthetic investigation <ArrowRight size={15} /></a><small>PROTOTYPE · NO BANKING CONNECTIONS · NO EXTERNAL ACTIONS</small></div></section>
-    <footer className="v3-footer"><div className="v3-wrap"><div className="v3-footer-top"><Mark inverse /><p>Agentic Financial Intelligence Platform<br />A prototype for more legible personal finance.</p><nav aria-label="Footer navigation"><a href="#product">Product</a><a href="#engine">Intelligence engine</a><a href="#boundaries">Boundaries</a><a href="#faq">FAQ</a></nav><a href="#top" className="v3-back-top">Back to top <ArrowUpRight size={14} /></a></div><div className="v3-footer-bottom"><span>© 2026 AFIP · CONCEPT PROTOTYPE</span><span>Illustrative synthetic data. Not financial advice.</span><span>BUILT FOR CLARITY, NOT CERTAINTY.</span></div></div></footer>
+    <footer className="v3-footer"><div className="v3-wrap"><div className="v3-footer-top"><Mark inverse /><p>Agentic Financial Intelligence Platform<br />A prototype for more legible personal finance.</p><nav aria-label="Footer navigation"><a href="#product">Product</a><a href="#engine">Intelligence engine</a><a href="#security">Security</a><a href="#faq">FAQ</a></nav><a href="#top" className="v3-back-top">Back to top <ArrowUpRight size={14} /></a></div><div className="v3-footer-bottom"><span>© 2026 AFIP · CONCEPT PROTOTYPE</span><span>Illustrative synthetic data. Not financial advice.</span><span>BUILT FOR CLARITY, NOT CERTAINTY.</span></div></div></footer>
   </main>
 }
