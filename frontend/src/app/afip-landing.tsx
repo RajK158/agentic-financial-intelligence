@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import SecuritySection from '../components/security/security-section'
 import FinancialTools from '../components/financial-tools'
@@ -128,6 +128,90 @@ function FAQ() {
 
 export default function AfipV3() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [headerHidden, setHeaderHidden] = useState(false)
+  const headerRef = useRef<HTMLElement | null>(null)
+  const headerHiddenRef = useRef(false)
+  const mobileOpenRef = useRef(false)
+  const previousScrollY = useRef(0)
+  const accumulatedScroll = useRef(0)
+  const scrollFrame = useRef<number | null>(null)
+
+  const revealHeader = useCallback(() => {
+    accumulatedScroll.current = 0
+    if (headerHiddenRef.current) {
+      headerHiddenRef.current = false
+      setHeaderHidden(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    mobileOpenRef.current = mobileOpen
+    if (mobileOpen) revealHeader()
+  }, [mobileOpen, revealHeader])
+
+  useEffect(() => {
+    const threshold = 12
+    previousScrollY.current = window.scrollY
+
+    const updateVisibility = () => {
+      const currentScrollY = window.scrollY
+      const delta = currentScrollY - previousScrollY.current
+      previousScrollY.current = currentScrollY
+
+      const header = headerRef.current
+      if (currentScrollY <= 120 || mobileOpenRef.current || header?.contains(document.activeElement)) {
+        revealHeader()
+        return
+      }
+      if (delta === 0) return
+
+      const direction = Math.sign(delta)
+      if (accumulatedScroll.current === 0 || Math.sign(accumulatedScroll.current) === direction) {
+        accumulatedScroll.current += delta
+      } else {
+        accumulatedScroll.current = delta
+      }
+
+      if (Math.abs(accumulatedScroll.current) >= threshold) {
+        const shouldHide = accumulatedScroll.current > 0
+        if (shouldHide !== headerHiddenRef.current) {
+          headerHiddenRef.current = shouldHide
+          setHeaderHidden(shouldHide)
+        }
+        accumulatedScroll.current = 0
+      }
+    }
+
+    const handleScroll = () => {
+      if (document.hidden || scrollFrame.current !== null) return
+      scrollFrame.current = window.requestAnimationFrame(() => {
+        scrollFrame.current = null
+        updateVisibility()
+      })
+    }
+
+    const handleDocumentVisibility = () => {
+      accumulatedScroll.current = 0
+      previousScrollY.current = window.scrollY
+      if (document.hidden && scrollFrame.current !== null) {
+        window.cancelAnimationFrame(scrollFrame.current)
+        scrollFrame.current = null
+      }
+      if (!document.hidden && window.scrollY <= 120) revealHeader()
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    document.addEventListener('visibilitychange', handleDocumentVisibility)
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      document.removeEventListener('visibilitychange', handleDocumentVisibility)
+      if (scrollFrame.current !== null) {
+        window.cancelAnimationFrame(scrollFrame.current)
+        scrollFrame.current = null
+      }
+    }
+  }, [revealHeader])
+
   useEffect(() => {
     if (!mobileOpen) return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -137,7 +221,7 @@ export default function AfipV3() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [mobileOpen])
 
-  return <main className="v3-site" id="top"><header className="v3-header"><div className="v3-header-inner"><Mark /><nav className={`v3-nav${mobileOpen ? ' open' : ''}`} id="primary-navigation" aria-label="Main navigation"><a href="#product" onClick={() => setMobileOpen(false)}>Platform</a><a href="#engine" onClick={() => setMobileOpen(false)}>Intelligence Engine</a><a href="#tools" onClick={() => setMobileOpen(false)}>Explore Tools</a><a href="#security" onClick={() => setMobileOpen(false)}>Security</a><Link className="v3-mobile-signin" href="/sign-in" onClick={() => setMobileOpen(false)}>Sign in</Link><Link className="v3-mobile-start" href="/sign-up" onClick={() => setMobileOpen(false)}>Get started <ArrowRight size={14} /></Link></nav><div className="v3-header-actions"><Link className="v3-sign-in" href="/sign-in">Sign in</Link><Link className="v3-get-started" href="/sign-up">Get started <ArrowRight size={14} /></Link><button type="button" className="v3-menu-button" aria-expanded={mobileOpen} aria-controls="primary-navigation" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X size={19} /> : <Menu size={19} />}</button></div></div></header>
+  return <main className="v3-site" id="top"><header ref={headerRef} className={`v3-header${headerHidden && !mobileOpen ? ' is-hidden' : ''}`} onFocusCapture={revealHeader}><div className="v3-header-inner"><Mark /><nav className={`v3-nav${mobileOpen ? ' open' : ''}`} id="primary-navigation" aria-label="Main navigation"><a href="#product" onClick={() => setMobileOpen(false)}>Platform</a><a href="#engine" onClick={() => setMobileOpen(false)}>Intelligence Engine</a><a href="#tools" onClick={() => setMobileOpen(false)}>Explore Tools</a><a href="#security" onClick={() => setMobileOpen(false)}>Security</a><Link className="v3-mobile-signin" href="/sign-in" onClick={() => setMobileOpen(false)}>Sign in</Link><Link className="v3-mobile-start" href="/sign-up" onClick={() => setMobileOpen(false)}>Get started <ArrowRight size={14} /></Link></nav><div className="v3-header-actions"><Link className="v3-sign-in" href="/sign-in">Sign in</Link><Link className="v3-get-started" href="/sign-up">Get started <ArrowRight size={14} /></Link><button type="button" className="v3-menu-button" aria-expanded={mobileOpen} aria-controls="primary-navigation" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X size={19} /> : <Menu size={19} />}</button></div></div></header>
     <section className="v3-hero v3-wrap"><div className="v3-hero-copy"><SectionLabel n="01">YOUR FINANCIALS, IN CONTEXT</SectionLabel><h1>Money has a lot<br />to <em>tell you.</em></h1><p>AFIP connects the dots across your finances-reconciling what happened, surfacing what matters, and showing its work along the way.</p><div className="v3-hero-actions"><a className="v3-button primary" href="#investigation">Try demo <ArrowRight size={15} /></a><a className="v3-text-link" href="#product">Explore the product <ArrowDownRight size={15} /></a></div><div className="v3-hero-proof"><span><Check size={13} /></span> Simulated financial data · no live bank connections</div></div><HeroOrbit /></section>
     <div className="v3-ribbon" aria-label="Platform principles"><div className="v3-wrap"><span>CONNECT THE RECORDS</span><i /><span>RECONCILE THE ACTIVITY</span><i /><span>INVESTIGATE THE EXCEPTIONS</span><i /><span>SHOW THE EVIDENCE</span></div></div>
     <section className="v3-intro v3-wrap"><div><SectionLabel n="A">THE PREMISE</SectionLabel><h2>Clarity is not<br />another chart.</h2></div><p>It is the confidence that your financial picture has been assembled carefully - and that every conclusion can be traced back to evidence.</p><div className="v3-intro-rule" /></section>
