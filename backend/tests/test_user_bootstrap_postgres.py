@@ -12,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database.models import User
 from app.database.session import Base
-from app.users.service import get_or_create_user
+from app.users.service import OnboardingAlreadyCompleted, complete_onboarding, get_or_create_user
 
 DATABASE_URL = os.environ.get("AFIP_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="Set AFIP_TEST_DATABASE_URL to an isolated PostgreSQL test database")
@@ -64,3 +64,50 @@ def test_postgres_concurrent_provisioning_returns_one_user(postgres_session_fact
     assert len(set(ids)) == 1
     with postgres_session_factory() as db:
         assert db.scalar(select(func.count()).select_from(User)) == 1
+
+
+def test_postgres_concurrent_completion_is_idempotent(postgres_session_factory):
+    clerk_id = f"clerk_{uuid.uuid4().hex}"
+    with postgres_session_factory() as db:
+        user = get_or_create_user(db, clerk_id)
+        internal_id = user.id
+
+    def complete(_: int):
+        with postgres_session_factory() as db:
+            user = db.scalar(select(User).where(User.id == internal_id))
+            assert user is not None
+            result = complete_onboarding(db, user, "explore_demo")
+            return result.id, result.onboarding_preference, result.onboarding_completed_at
+
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        results = list(workers.map(complete, range(24)))
+    assert len({item[0] for item in results}) == 1
+    assert all(item[1] == "explore_demo" and item[2] is not None for item in results)
+
+
+def test_postgres_concurrent_different_completion_choices_cannot_overwrite(postgres_session_factory):
+    clerk_id = f"clerk_{uuid.uuid4().hex}"
+    with postgres_session_factory() as db:
+        user = get_or_create_user(db, clerk_id)
+        internal_id = user.id
+
+    def complete(preference: str):
+        with postgres_session_factory() as db:
+            user = db.scalar(select(User).where(User.id == internal_id))
+            assert user is not None
+            try:
+                result = complete_onboarding(db, user, preference)
+                return result.onboarding_preference
+            except OnboardingAlreadyCompleted:
+                return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(complete, ["explore_demo", "skip"]))
+    assert results.count("conflict") == 1
+    committed = {value for value in results if value != "conflict"}
+    with postgres_session_factory() as db:
+        user = db.scalar(select(User).where(User.id == internal_id))
+        assert user is not None
+        assert user.onboarding_completed_at is not None
+        assert user.onboarding_preference in {"explore_demo", "skip"}
+        assert user.onboarding_preference in committed

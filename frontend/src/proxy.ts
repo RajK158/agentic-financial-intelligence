@@ -2,9 +2,9 @@ import { clerkMiddleware } from "@clerk/nextjs/server";
 
 export default clerkMiddleware(async (auth, request) => {
   const { pathname } = request.nextUrl;
-  const isDashboardRoute = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  const isProtectedRoute = ["/dashboard", "/onboarding"].some((route) => pathname === route || pathname.startsWith(`${route}/`));
 
-  if (isDashboardRoute) {
+  if (isProtectedRoute) {
     await auth.protect();
   }
 }, { signInUrl: "/sign-in" });

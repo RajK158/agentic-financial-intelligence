@@ -43,6 +43,15 @@ export interface AuthenticatedIdentityResponse {
   session_id: string;
 }
 
+export type OnboardingPreference = "connect_accounts" | "import_statements" | "explore_demo" | "skip";
+
+export interface OnboardingStateResponse {
+  completed: boolean;
+  preference: OnboardingPreference | null;
+  selected_at: string | null;
+  completed_at: string | null;
+}
+
 function getApiBaseUrl(): URL {
   const configuredUrl = process.env.AFIP_API_BASE_URL;
 
@@ -155,21 +164,41 @@ export async function authenticatedApiGet<T>(path: string): Promise<T> {
 }
 
 export async function authenticatedApiPost<T>(path: string): Promise<T> {
+  return authenticatedApiMutation<T>(path, "POST");
+}
+
+export async function authenticatedApiPut<T>(path: string, body: unknown): Promise<T> {
+  return authenticatedApiMutation<T>(path, "PUT", body);
+}
+
+export async function authenticatedApiPostJson<T>(path: string, body: unknown): Promise<T> {
+  return authenticatedApiMutation<T>(path, "POST", body);
+}
+
+async function authenticatedApiMutation<T>(path: string, method: "POST" | "PUT", body?: unknown): Promise<T> {
   const session = await auth();
   if (!session.userId) throw new ApiError("A Clerk session is required.", "http", 401);
   const token = await session.getToken();
   if (!token) throw new ApiError("A Clerk session token is unavailable.", "http", 401);
-  return requestAuthenticated<T>(path, token, "POST");
+  return requestAuthenticated<T>(path, token, method, body);
 }
 
-async function requestAuthenticated<T>(path: string, token: string, method: "GET" | "POST"): Promise<T> {
+async function requestAuthenticated<T>(path: string, token: string, method: "GET" | "POST" | "PUT", body?: unknown): Promise<T> {
   const baseUrl = getApiBaseUrl();
   const url = new URL(path.replace(/^\/+/, ""), `${baseUrl.toString().replace(/\/+$/, "")}/`);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { method, cache: "no-store", signal: controller.signal,
-      headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(url, {
+      method,
+      cache: "no-store",
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
     if (!response.ok) throw new ApiError(`The API request failed with HTTP ${response.status}.`, "http", response.status);
     return await response.json() as T;
   } catch (error) {

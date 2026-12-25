@@ -3,7 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { Suspense } from "react";
 import Mark from "@/components/mark";
 import { AuthLoading } from "@/components/auth/auth-page-shell";
-import UserProvisioningStatus from "@/components/auth/user-provisioning-status";
+import { RouteAccessGate } from "@/components/auth/route-access-gate";
 import { authenticatedApiGet, ApiError, type AuthenticatedIdentityResponse } from "@/lib/api-client";
 
 async function ProtectedDashboard() {
@@ -30,7 +30,6 @@ async function ProtectedDashboard() {
         <span><i /> Clerk session: {clerk.userId ? "active" : "missing"}</span>
         <span>FastAPI: {backend}</span>
         <span>Verified identity: {matches}</span>
-        <UserProvisioningStatus />
       </div>
       <Link className="auth-dashboard-link" href="/">
         Return to the public AFIP demo <span aria-hidden="true">→</span>
@@ -48,7 +47,7 @@ export default function DashboardPage() {
       </header>
       <div className="auth-dashboard-content">
         <Suspense fallback={<AuthLoading label="Verifying your AFIP session…" />}>
-          <ProtectedDashboard />
+          <RouteAccessGate route="dashboard"><ProtectedDashboard /></RouteAccessGate>
         </Suspense>
       </div>
       <footer className="auth-footer">
