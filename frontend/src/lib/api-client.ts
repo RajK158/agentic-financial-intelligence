@@ -1,3 +1,6 @@
+import "server-only";
+import { auth } from "@clerk/nextjs/server";
+
 const DEFAULT_TIMEOUT_MS = 4_000;
 
 export type ApiErrorKind =
@@ -143,24 +146,29 @@ export async function apiGet<T>(
     clearTimeout(timeout);
   }
 }
-import "server-only";
-import { auth } from "@clerk/nextjs/server";
-
 export async function authenticatedApiGet<T>(path: string): Promise<T> {
   const session = await auth();
   if (!session.userId) throw new ApiError("A Clerk session is required.", "http", 401);
   const token = await session.getToken();
   if (!token) throw new ApiError("A Clerk session token is unavailable.", "http", 401);
-  return requestGet<T>(path, token);
+  return requestAuthenticated<T>(path, token, "GET");
 }
 
-async function requestGet<T>(path: string, token: string): Promise<T> {
+export async function authenticatedApiPost<T>(path: string): Promise<T> {
+  const session = await auth();
+  if (!session.userId) throw new ApiError("A Clerk session is required.", "http", 401);
+  const token = await session.getToken();
+  if (!token) throw new ApiError("A Clerk session token is unavailable.", "http", 401);
+  return requestAuthenticated<T>(path, token, "POST");
+}
+
+async function requestAuthenticated<T>(path: string, token: string, method: "GET" | "POST"): Promise<T> {
   const baseUrl = getApiBaseUrl();
   const url = new URL(path.replace(/^\/+/, ""), `${baseUrl.toString().replace(/\/+$/, "")}/`);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { method: "GET", cache: "no-store", signal: controller.signal,
+    const response = await fetch(url, { method, cache: "no-store", signal: controller.signal,
       headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) throw new ApiError(`The API request failed with HTTP ${response.status}.`, "http", response.status);
     return await response.json() as T;
