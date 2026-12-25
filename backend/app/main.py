@@ -4,6 +4,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.auth.routes import router as auth_router
 from app.database.session import engine
 from app.cache.redis import client as redis_client
 
@@ -12,6 +13,7 @@ app = FastAPI(
     description="Agentic Financial Intelligence Platform",
     version="0.1.0"
 )
+app.include_router(auth_router, prefix="/api/v1")
 
 
 @app.get("/")

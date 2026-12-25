@@ -35,6 +35,11 @@ export interface ReadinessHealthResponse {
   };
 }
 
+export interface AuthenticatedIdentityResponse {
+  user_id: string;
+  session_id: string;
+}
+
 function getApiBaseUrl(): URL {
   const configuredUrl = process.env.AFIP_API_BASE_URL;
 
@@ -137,4 +142,31 @@ export async function apiGet<T>(
   } finally {
     clearTimeout(timeout);
   }
+}
+import "server-only";
+import { auth } from "@clerk/nextjs/server";
+
+export async function authenticatedApiGet<T>(path: string): Promise<T> {
+  const session = await auth();
+  if (!session.userId) throw new ApiError("A Clerk session is required.", "http", 401);
+  const token = await session.getToken();
+  if (!token) throw new ApiError("A Clerk session token is unavailable.", "http", 401);
+  return requestGet<T>(path, token);
+}
+
+async function requestGet<T>(path: string, token: string): Promise<T> {
+  const baseUrl = getApiBaseUrl();
+  const url = new URL(path.replace(/^\/+/, ""), `${baseUrl.toString().replace(/\/+$/, "")}/`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { method: "GET", cache: "no-store", signal: controller.signal,
+      headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new ApiError(`The API request failed with HTTP ${response.status}.`, "http", response.status);
+    return await response.json() as T;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (controller.signal.aborted) throw new ApiError("The API request timed out.", "timeout");
+    throw new ApiError("The API could not be reached.", "network");
+  } finally { clearTimeout(timeout); }
 }

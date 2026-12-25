@@ -3,20 +3,32 @@ import { auth } from "@clerk/nextjs/server";
 import { Suspense } from "react";
 import Mark from "@/components/mark";
 import { AuthLoading } from "@/components/auth/auth-page-shell";
+import { authenticatedApiGet, ApiError, type AuthenticatedIdentityResponse } from "@/lib/api-client";
 
 async function ProtectedDashboard() {
+  const clerk = await auth();
   await auth.protect();
+  let backend = "unavailable";
+  let matches = "unknown";
+  try {
+    const identity = await authenticatedApiGet<AuthenticatedIdentityResponse>("/api/v1/auth/me");
+    backend = "authenticated";
+    matches = identity.user_id === clerk.userId ? "matches" : "does not match";
+  } catch (error) {
+    backend = error instanceof ApiError && error.status === 401 ? "rejected (401)" : error instanceof ApiError && error.status === 503 ? "unavailable (503)" : error instanceof ApiError && error.kind === "timeout" ? "timed out" : error instanceof ApiError && error.kind === "network" ? "network error" : "unavailable";
+  }
 
   return (
     <section className="auth-dashboard-card">
-      <span className="auth-dashboard-kicker">AUTHENTICATION VERIFIED</span>
+      <span className="auth-dashboard-kicker">AUTHENTICATION CHECK</span>
       <h1>You’re signed in.</h1>
       <p>
-        This protected page confirms the AFIP Clerk session is active. The financial dashboard will be added in a later phase.
+        The backend authentication endpoint checked this Clerk session. No financial features are enabled here.
       </p>
       <div className="auth-dashboard-state">
-        <span><i /> Clerk session active</span>
-        <span>AFIP workspace · development</span>
+        <span><i /> Clerk session: {clerk.userId ? "active" : "missing"}</span>
+        <span>FastAPI: {backend}</span>
+        <span>Verified identity: {matches}</span>
       </div>
       <Link className="auth-dashboard-link" href="/">
         Return to the public AFIP demo <span aria-hidden="true">→</span>

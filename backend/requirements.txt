@@ -4,3 +4,4 @@ SQLAlchemy==2.0.40
 psycopg[binary]==3.2.6
 redis==5.2.1
 pydantic-settings==2.8.1
+PyJWT[crypto]==2.15.1
