@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import {
   getSystemHealth,
@@ -92,12 +93,12 @@ function StatusCards({ health }: { health: SystemHealth }) {
             {new Date(health.checkedAt).toLocaleString()}
           </time>
         </p>
-        <a
+        <Link
           className="w-fit rounded-lg border border-white/15 px-4 py-2 font-medium text-slate-200 transition hover:border-white/30 hover:bg-white/5"
           href="/status"
         >
           Refresh status
-        </a>
+        </Link>
       </div>
     </>
   );

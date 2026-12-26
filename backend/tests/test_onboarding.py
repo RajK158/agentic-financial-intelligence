@@ -51,6 +51,9 @@ def test_new_user_has_initial_onboarding_state(onboarding_client):
     response = client.get("/api/v1/users/me/onboarding", headers=headers(key))
     assert response.status_code == 200
     assert response.json() == {"completed": False, "preference": None, "selected_at": None, "completed_at": None}
+    workspace = client.get("/api/v1/users/me/workspace", headers=headers(key))
+    assert workspace.status_code == 200
+    assert workspace.json() == {"mode": "personal"}
 
 
 @pytest.mark.parametrize("preference", ["connect_accounts", "import_statements", "explore_demo", "skip"])
@@ -141,6 +144,123 @@ def test_completion_persists_each_choice_and_is_idempotent(onboarding_client, pr
     assert first.json()["preference"] == preference
     assert first.json()["completed_at"] is not None
     assert first.json() == second.json()
+    workspace = client.get("/api/v1/users/me/workspace", headers=headers(key))
+    expected_mode = "demo" if preference == "explore_demo" else "personal"
+    assert workspace.json() == {"mode": expected_mode}
+
+
+@pytest.mark.parametrize(
+    ("preference", "initial_mode"),
+    [
+        ("explore_demo", "demo"),
+        ("connect_accounts", "personal"),
+        ("import_statements", "personal"),
+        ("skip", "personal"),
+    ],
+)
+def test_workspace_mode_initializes_from_completed_onboarding(onboarding_client, preference, initial_mode):
+    client, _, key = onboarding_client
+    client.post("/api/v1/users/me/bootstrap", headers=headers(key))
+    completed = client.post(
+        "/api/v1/users/me/onboarding/complete",
+        headers=headers(key),
+        json={"preference": preference},
+    )
+    assert completed.status_code == 200
+    assert client.get("/api/v1/users/me/workspace", headers=headers(key)).json() == {"mode": initial_mode}
+
+
+def test_workspace_switch_persists_without_changing_onboarding_history(onboarding_client):
+    client, factory, key = onboarding_client
+    client.post("/api/v1/users/me/bootstrap", headers=headers(key))
+    completed = client.post(
+        "/api/v1/users/me/onboarding/complete",
+        headers=headers(key),
+        json={"preference": "explore_demo"},
+    ).json()
+
+    switched = client.put("/api/v1/users/me/workspace", headers=headers(key), json={"mode": "personal"})
+    repeated = client.put("/api/v1/users/me/workspace", headers=headers(key), json={"mode": "personal"})
+
+    assert switched.status_code == repeated.status_code == 200
+    assert switched.json() == repeated.json() == {"mode": "personal"}
+    assert client.get("/api/v1/users/me/workspace", headers=headers(key)).json() == {"mode": "personal"}
+    after = client.get("/api/v1/users/me/onboarding", headers=headers(key)).json()
+    assert after["preference"] == "explore_demo"
+    assert after["completed_at"] == completed["completed_at"]
+    with factory() as db:
+        user = db.scalar(select(User).where(User.clerk_user_id == "user_test_123"))
+        assert user is not None
+        assert user.active_workspace_mode == "personal"
+        assert user.onboarding_preference == "explore_demo"
+        assert user.onboarding_completed_at.isoformat().replace("+00:00", "") == completed["completed_at"].replace("+00:00", "")
+
+
+def test_workspace_mode_rejects_invalid_values_and_extra_ownership_fields(onboarding_client):
+    client, _, key = onboarding_client
+    client.post("/api/v1/users/me/bootstrap", headers=headers(key))
+    client.post("/api/v1/users/me/onboarding/complete", headers=headers(key), json={"preference": "skip"})
+    invalid = client.put("/api/v1/users/me/workspace", headers=headers(key), json={"mode": "test"})
+    extra = client.put(
+        "/api/v1/users/me/workspace",
+        headers=headers(key),
+        json={"mode": "demo", "user_id": "another-user"},
+    )
+    assert invalid.status_code == extra.status_code == 422
+
+
+def test_workspace_mode_requires_authentication(onboarding_client):
+    client = onboarding_client[0]
+    assert client.get("/api/v1/users/me/workspace").status_code == 401
+    assert client.put("/api/v1/users/me/workspace", json={"mode": "demo"}).status_code == 401
+
+
+def test_workspace_switch_requires_completed_onboarding(onboarding_client):
+    client, _, key = onboarding_client
+    client.post("/api/v1/users/me/bootstrap", headers=headers(key))
+    response = client.put("/api/v1/users/me/workspace", headers=headers(key), json={"mode": "demo"})
+    assert response.status_code == 409
+
+
+def test_workspace_mode_isolated_between_authenticated_users(onboarding_client):
+    client, factory, key = onboarding_client
+    client.post("/api/v1/users/me/bootstrap", headers=headers(key, "clerk_one"))
+    client.post("/api/v1/users/me/bootstrap", headers=headers(key, "clerk_two"))
+    client.post(
+        "/api/v1/users/me/onboarding/complete",
+        headers=headers(key, "clerk_one"),
+        json={"preference": "explore_demo"},
+    )
+    changed = client.put("/api/v1/users/me/workspace", headers=headers(key, "clerk_one"), json={"mode": "personal"})
+    other = client.get("/api/v1/users/me/workspace", headers=headers(key, "clerk_two"))
+    assert changed.status_code == 200
+    assert other.json() == {"mode": "personal"}
+    with factory() as db:
+        one = db.scalar(select(User).where(User.clerk_user_id == "clerk_one"))
+        two = db.scalar(select(User).where(User.clerk_user_id == "clerk_two"))
+        assert one is not None and two is not None
+        assert one.active_workspace_mode == "personal"
+        assert two.active_workspace_mode == "personal"
+
+
+def test_workspace_database_failure_returns_503(onboarding_client):
+    client, _, key = onboarding_client
+    client.post("/api/v1/users/me/bootstrap", headers=headers(key))
+    client.post("/api/v1/users/me/onboarding/complete", headers=headers(key), json={"preference": "skip"})
+    original = main.app.dependency_overrides[get_db]
+    broken_engine = create_engine("sqlite+pysqlite://")
+    broken_factory = sessionmaker(bind=broken_engine)
+
+    def broken_db():
+        with broken_factory() as db:
+            yield db
+
+    main.app.dependency_overrides[get_db] = broken_db
+    read = client.get("/api/v1/users/me/workspace", headers=headers(key))
+    update = client.put("/api/v1/users/me/workspace", headers=headers(key), json={"mode": "demo"})
+    assert read.status_code == update.status_code == 503
+    main.app.dependency_overrides[get_db] = original
+    broken_engine.dispose()
 
 
 def test_completion_rejects_invalid_or_client_owned_identity(onboarding_client):

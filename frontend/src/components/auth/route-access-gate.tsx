@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useRouter } from "next/navigation";
 import type { OnboardingPreference } from "@/lib/api-client";
 
-type SessionSnapshot = { preference: OnboardingPreference | null; completed: boolean };
+type SessionSnapshot = { preference: OnboardingPreference | null; completed: boolean; workspaceMode: "demo" | "personal" };
 const OnboardingSessionContext = createContext<SessionSnapshot | null>(null);
 
 export function useOnboardingSession(): SessionSnapshot {
@@ -13,7 +13,7 @@ export function useOnboardingSession(): SessionSnapshot {
   return value;
 }
 
-export function RouteAccessGate({ route, children }: { route: "onboarding" | "dashboard"; children: ReactNode }) {
+export function RouteAccessGate({ route, children }: { route: "onboarding" | "workspace"; children: ReactNode }) {
   const router = useRouter();
   const started = useRef(false);
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
@@ -25,11 +25,11 @@ export function RouteAccessGate({ route, children }: { route: "onboarding" | "da
     setError(null);
     try {
       const response = await fetch("/api/session/resolve", { method: "POST", cache: "no-store" });
-      const body = await response.json() as { completed?: boolean; preference?: OnboardingPreference | null; destination?: string; error?: string };
+      const body = await response.json() as { completed?: boolean; preference?: OnboardingPreference | null; workspaceMode?: "demo" | "personal"; destination?: string; error?: string };
       if (!response.ok || typeof body.completed !== "boolean" || !body.destination) {
         throw new Error(body.error || "AFIP could not verify your workspace. Try again.");
       }
-      const next = { completed: body.completed, preference: body.preference ?? null };
+      const next = { completed: body.completed, preference: body.preference ?? null, workspaceMode: body.workspaceMode ?? "personal" };
       setSnapshot(next);
       const shouldBeOnboarding = body.destination === "/onboarding";
       if ((route === "onboarding") !== shouldBeOnboarding) {
@@ -55,15 +55,10 @@ export function RouteAccessGate({ route, children }: { route: "onboarding" | "da
   if (error) {
     return <section className="route-gate-state route-gate-error" role="alert"><p>{error}</p><button type="button" onClick={() => void resolve()}>Retry</button></section>;
   }
-  if (!snapshot || (route === "dashboard" && !snapshot.completed) || (route === "onboarding" && snapshot.completed)) return null;
+  if (!snapshot || (route === "workspace" && !snapshot.completed) || (route === "onboarding" && snapshot.completed)) return null;
 
   return (
     <OnboardingSessionContext.Provider value={snapshot}>
-      {route === "dashboard" && (
-        <div className="workspace-mode-status" aria-label="Workspace mode">
-          {snapshot.preference === "explore_demo" ? "DEMO WORKSPACE · SYNTHETIC PREVIEW" : "PERSONAL WORKSPACE · EMPTY"}
-        </div>
-      )}
       {children}
     </OnboardingSessionContext.Provider>
   );

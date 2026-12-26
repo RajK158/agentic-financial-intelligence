@@ -5,9 +5,13 @@ export async function POST() {
   try {
     await authenticatedApiPost<{ id: string }>("/api/v1/users/me/bootstrap");
     const state = await authenticatedApiGet<OnboardingStateResponse>("/api/v1/users/me/onboarding");
+    const workspace = state.completed
+      ? await authenticatedApiGet<{ mode: "demo" | "personal" }>("/api/v1/users/me/workspace")
+      : { mode: "personal" as const };
     return NextResponse.json({
       completed: state.completed,
       preference: state.preference,
+      workspaceMode: workspace.mode,
       destination: state.completed ? "/dashboard" : "/onboarding",
     });
   } catch (error) {

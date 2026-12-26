@@ -9,6 +9,7 @@ from app.database.session import engine
 from app.cache.redis import client as redis_client
 from app.users.routes import router as users_router
 from app.users.onboarding_routes import router as onboarding_router
+from app.users.workspace_routes import router as workspace_router
 
 app = FastAPI(
     title="AFIP API",
@@ -18,6 +19,7 @@ app = FastAPI(
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(onboarding_router, prefix="/api/v1")
+app.include_router(workspace_router, prefix="/api/v1")
 
 
 @app.get("/")

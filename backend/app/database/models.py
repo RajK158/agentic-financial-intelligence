@@ -18,6 +18,7 @@ class User(Base):
             "('connect_accounts', 'import_statements', 'explore_demo', 'skip')",
             name="ck_users_onboarding_preference_valid",
         ),
+        CheckConstraint("active_workspace_mode IN ('demo', 'personal')", name="ck_users_active_workspace_mode_valid"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -27,3 +28,4 @@ class User(Base):
     onboarding_preference: Mapped[str | None] = mapped_column(String(32), nullable=True)
     onboarding_selected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    active_workspace_mode: Mapped[str] = mapped_column(String(12), nullable=False, server_default="personal")

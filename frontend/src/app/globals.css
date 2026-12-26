@@ -26,6 +26,14 @@
   --color-signal: var(--signal);
   --color-signal-ink: var(--signal-ink);
   --color-primary-soft: var(--primary-soft);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-navy: var(--navy);
+  --color-navy-raised: var(--navy-raised);
+  --color-cobalt: var(--cobalt);
+  --color-cobalt-bright: var(--cobalt-bright);
+  --color-signal-bright: var(--signal-bright);
   --animate-rise: afip-onboarding-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-fade-in: afip-onboarding-fade-in 0.4s ease-out both;
   --animate-preview-enter: afip-onboarding-preview-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -70,6 +78,54 @@
   --radius: 0.7rem;
   font-family: 'Geist', 'Geist Fallback', Arial, sans-serif;
 }
+
+.afip-workspace {
+  --paper: #f2f0ea;
+  --surface: #fbfaf6;
+  --ink: #121315;
+  --navy: #0d1822;
+  --navy-raised: #16242f;
+  --cobalt: #2b4ae6;
+  --cobalt-bright: #96aaff;
+  --signal: #a94f17;
+  --signal-bright: #e9ac76;
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--cobalt);
+  --primary-foreground: #fff;
+  --secondary: #e8e5dd;
+  --secondary-foreground: var(--ink);
+  --muted: #e8e5dd;
+  --muted-foreground: #555a60;
+  --accent: #e8e5dd;
+  --accent-foreground: var(--ink);
+  --destructive: var(--signal);
+  --border: rgb(18 19 21 / 12%);
+  --input: rgb(18 19 21 / 16%);
+  --ring: var(--cobalt);
+  --radius: .5rem;
+  color-scheme: light;
+  font-family: Arial, Helvetica, sans-serif;
+}
+.afip-workspace .eyebrow { font-size: .6875rem; line-height: 1.25; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; }
+.afip-workspace .tnum { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; }
+.afip-workspace .bg-grid-dark {
+  background-image: linear-gradient(to right, rgb(255 255 255 / .055) 1px, transparent 1px), linear-gradient(to bottom, rgb(255 255 255 / .055) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.afip-workspace .bg-grid-paper {
+  background-image: linear-gradient(to right, rgb(18 19 21 / .045) 1px, transparent 1px), linear-gradient(to bottom, rgb(18 19 21 / .045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.afip-workspace .scrollbar-thin-dark { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 18%) transparent; }
+.afip-workspace .pulse-soft { animation: afip-workspace-pulse 2.6s ease-out infinite; }
+.afip-workspace .reveal { animation: afip-workspace-reveal .55s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes afip-workspace-pulse { 0% { opacity: .9; transform: scale(.65); } 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes afip-workspace-reveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .onboarding-v0 .eyebrow { font-size: .6875rem; font-weight: 600; letter-spacing: .16em; line-height: 1.4; text-transform: uppercase; }
 .onboarding-v0 .blueprint-grid {
   background-image: linear-gradient(to right, rgb(255 255 255 / .05) 1px, transparent 1px), linear-gradient(to bottom, rgb(255 255 255 / .05) 1px, transparent 1px);
@@ -81,13 +137,14 @@
 .route-gate-state button:focus-visible { outline: 2px solid var(--blue, #244fdb); outline-offset: 3px; }
 .route-gate-spinner { width: 21px; height: 21px; border: 2px solid #d9d5cb; border-top-color: #2440f0; border-radius: 50%; animation: afip-onboarding-spin .8s linear infinite; }
 .route-gate-error { color: #9d2d21; }
-.workspace-mode-status { width: min(820px, calc(100% - 40px)); margin: 26px auto -26px; padding: 11px 14px; border: 1px solid var(--line); background: var(--white); color: #565b55; font: 10px 'Geist Mono', monospace; letter-spacing: .08em; text-align: center; }
 @keyframes afip-onboarding-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   .onboarding-v0 .signal-path { animation: none; }
   .onboarding-v0 *, .onboarding-v0 *::before, .onboarding-v0 *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .route-gate-spinner { animation: none; border-top-color: #2440f0; }
+  .afip-workspace .pulse-soft, .afip-workspace .reveal { animation: none !important; }
+  .afip-workspace *, .afip-workspace *::before, .afip-workspace *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
 :root {
